@@ -30,7 +30,7 @@ header p{margin:4px 0 0;color:#c9c1d4;max-width:60ch}
 </style>
 <header>
   <div><h1>Mosaic Maker</h1><p>Generate a stained-glass mosaic, then print it as a press-fit kit: a black base with numbered pockets and matching numbered pieces.</p></div>
-  <div class="hbtns"><button id="exp3mf" class="primary">Download Bambu 3MF</button><button id="expKey" class="ghost">Download ID key</button></div>
+  <div class="hbtns"><button id="exp3mf" class="primary">Download Bambu 3MF</button><button id="expKey" class="ghost">Download key</button></div>
 </header>
 <style>
 main{display:grid;grid-template-columns:minmax(0,340px) minmax(0,1fr);gap:0;min-height:calc(100vh - 100px)}
@@ -402,7 +402,8 @@ function buildColors(){
   $('roles').innerHTML=MM.GEN[S.gen].roles.filter(r=>!(S.gen==='rose'&&/^ring (\d)/.test(r)&&+r.slice(5)>S.params.rose.rings)).map(r=>{R[r]=R[r]||{colors:[2],mode:'random'};return`<div class="role"><h3>${esc(r[0].toUpperCase()+r.slice(1))}</h3><div class="chips">${S.palette.map((c,i)=>`<button class="chip${R[r].colors.includes(i)?' on':''}" data-role="${esc(r)}" data-c="${i}" style="background:${c.hex}" title="${esc(c.name)}" aria-pressed="${R[r].colors.includes(i)}"></button>`).join('')}</div>${R[r].colors.length>1?`<select data-mode="${esc(r)}" aria-label="Color spread">${[['random','Mixed at random'],['vertical','Fade bottom to top'],['horizontal','Fade left to right'],['radial','Fade from center']].map(([v,t])=>`<option value="${v}"${R[r].mode===v?' selected':''}>${t}</option>`).join('')}</select>`:''}</div>`}).join('');
   $('paint').style.background=S.palette[S.paint]?.hex||'#000';}
 function buildFit(){$('fitsec').innerHTML=FIT.map(f=>slider('fit',f)).join('')+'<p class="hint">Clearance is the gap on each side of a piece. Print one plate first to test the fit.</p>';
-  $('idsec').innerHTML=`<label class="chk"><input type="checkbox" id="ids_idsBase"${S.ids.idsBase?' checked':''}> IDs in the base pockets</label><label class="chk"><input type="checkbox" id="ids_idsPiece"${S.ids.idsPiece?' checked':''}> IDs on the back of each piece (mirrored)</label>`+IDS.slice(0,2).map(f=>slider('ids',f)).join('')+`<label class="f">Keyholes<select id="ids_keyholes">${[0,1,2].map(n=>`<option value="${n}"${+S.ids.keyholes===n?' selected':''}>${['None','One, centered','Two, side by side'][n]}</option>`).join('')}</select></label>`+slider('ids',IDS[2])+'<p class="hint">IDs are separate parts in the ID color, set into the base and the pieces. Pieces too small for readable text get no ID; the key shows them.</p>'}
+  $('idsec').innerHTML=`<label class="f">Numbers<select id="idmode">${[['both','On the base and the pieces'],['base','On the base only'],['piece','On the pieces only'],['none','No numbers']].map(([v,t])=>`<option value="${v}"${idMode()===v?' selected':''}>${t}</option>`).join('')}</select></label>`+IDS.slice(0,2).map(f=>slider('ids',f)).join('')+`<label class="f">Keyholes<select id="ids_keyholes">${[0,1,2].map(n=>`<option value="${n}"${+S.ids.keyholes===n?' selected':''}>${['None','One, centered','Two, side by side'][n]}</option>`).join('')}</select></label>`+slider('ids',IDS[2])+'<p class="hint">Numbers are modifiers in the ID color, set into the base and the pieces. Pieces too small for readable text get no number; the key shows them.</p>';const off=idMode()==='none';['ids_minH','ids_maxH'].forEach(i=>{$(i).disabled=off;$(i).closest('label').style.opacity=off?0.45:1})}
+const idMode=()=>S.ids.idsBase&&S.ids.idsPiece?'both':S.ids.idsBase?'base':S.ids.idsPiece?'piece':'none';
 function buildAll(){buildPattern();buildFrame();buildColors();buildFit()}
 // ---------- compute + draw ----------
 function geomKey(){const c=cfg();return JSON.stringify([c.gen,c.shape,c.W,c.H,c.seed,c.params,c.lead,c.minWidth])}
@@ -412,12 +413,12 @@ function drawDesign(cv,ppmm,withIds,legend){const c=cfg();const pad=legend?40:6;
   const x=cv.getContext('2d');x.fillStyle=legend?'#fff':'rgba(0,0,0,0)';x.clearRect(0,0,cv.width,cv.height);if(legend)x.fillRect(0,0,cv.width,cv.height);
   const top=legend?50:0;const tx=p=>pad+p[0]*ppmm,ty=p=>top+pad+(c.H-p[1])*ppmm;
   const path=rings=>{const P=new Path2D();for(const r of rings){r.forEach((p,i)=>i?P.lineTo(tx(p),ty(p)):P.moveTo(tx(p),ty(p)));P.closePath()}return P};
-  if(legend){x.fillStyle='#17161c';x.font=`700 ${Math.round(28)}px Sora, sans-serif`;x.fillText('Mosaic kit · piece ID key',pad,40)}
+  if(legend){x.fillStyle='#17161c';x.font=`700 ${Math.round(28)}px Sora, sans-serif`;x.fillText(withIds?'Mosaic kit · piece ID key':'Mosaic kit · color key',pad,40)}
   x.fillStyle=S.palette[S.baseC].hex;x.fill(path([L.F]));
   L.paths2d=[];for(const p of L.pockets){const P=path(p.paths.map(MM.fromP));x.fillStyle=S.palette[p.color]?.hex||'#888';x.fill(P,'evenodd');L.paths2d.push(P)}
   if(withIds){x.textAlign='center';x.textBaseline='middle';for(const p of L.pockets){const fs=Math.min(p.r*ppmm*0.75,14*ppmm/4);if(fs<5)continue;x.font=`700 ${fs}px Figtree, sans-serif`;x.fillStyle=lum(S.palette[p.color]?.hex||'#888')>0.55?'#17161c':'#ffffff';x.fillText(p.id,tx([p.cx,0]),ty([0,p.cy]))}}
   if(legend){const used=[...new Set(L.pockets.map(p=>p.color))].sort((a,b)=>a-b);const y0=top+pad*2+c.H*ppmm;x.font='600 18px Figtree, sans-serif';x.textAlign='left';x.textBaseline='middle';
-    used.forEach((ci,i)=>{const col=i%3,row=Math.floor(i/3);const X=pad+col*(cv.width-2*pad)/3,Y=y0+row*30;x.fillStyle=S.palette[ci].hex;x.fillRect(X,Y-10,22,22);x.strokeStyle='#999';x.strokeRect(X,Y-10,22,22);x.fillStyle='#17161c';x.fillText(`${MM.LETTERS[ci]} = ${S.palette[ci].name} (slot ${ci+1}, ${L.pockets.filter(p=>p.color===ci).length} pcs)`,X+30,Y+1)});}
+    used.forEach((ci,i)=>{const col=i%3,row=Math.floor(i/3);const X=pad+col*(cv.width-2*pad)/3,Y=y0+row*30;x.fillStyle=S.palette[ci].hex;x.fillRect(X,Y-10,22,22);x.strokeStyle='#999';x.strokeRect(X,Y-10,22,22);x.fillStyle='#17161c';x.fillText(`${withIds?MM.LETTERS[ci]+' = ':''}${S.palette[ci].name} (slot ${ci+1}, ${L.pockets.filter(p=>p.color===ci).length} pcs)`,X+30,Y+1)});}
 }
 function draw(){const cv=$('cv');const box=$('view').getBoundingClientRect();const c=cfg();const dpr=Math.min(2,devicePixelRatio||1);const ppmm=Math.max(1,Math.min((box.width-24)/c.W,(innerHeight-230)/c.H))*dpr;drawDesign(cv,ppmm,S.showIds,false);cv.style.width=cv.width/dpr+'px';stats()}
 function stats(){const c=cfg();const used=new Set(L.pockets.map(p=>p.color));const bed=MM.PRINTERS[S.printer];let plates=1;
@@ -459,9 +460,9 @@ async function save(name,data){if(!DL){$('msg').textContent='Downloads are not a
 $('exp3mf').onclick=()=>{busy('Building kit with IDs…');setTimeout(async()=>{try{compute();const c=cfg();const K=MM.kit(L,c);const {bed,plates,bx,by}=platesData(K,c);const slot=i=>i+1;
   const P3=plates.map(p=>({name:p.name,objects:p.base?[{name:'Base',x:bx,y:by,parts:[{name:'Base',mesh:K.base,slot:slot(S.baseC)},{name:'Base IDs',mesh:K.baseNum,slot:slot(S.numC),modifier:true}]}]:p.items.map(it=>({name:it.p.id,x:it.tx,y:it.ty,parts:[{name:it.p.id,mesh:MM.moveMesh(it.p.body,it.rot,0,0),slot:slot(it.p.color)},{name:'ID '+it.p.id,mesh:MM.moveMesh(it.p.num,it.rot,0,0),slot:slot(it.p.color===S.numC?S.baseC:S.numC),modifier:true}]}))}));
   const files=MM.build3mf(P3,bed,'Mosaic kit',tplText());const z=new JSZip();for(const k in files)z.file(k,files[k]);busy('Zipping…');const blob=await z.generateAsync({type:'blob',compression:'DEFLATE'});busy('');
-  const missing=K.pieces.filter(p=>!p.label).length;$('msg').textContent='';await save(`Mosaic kit ${S.gen} ${c.W}x${c.H} seed ${c.seed}.3mf`,blob);
+  const missing=c.idsPiece?K.pieces.filter(p=>!p.label).length:0;$('msg').textContent='';await save(`Mosaic kit ${S.gen} ${c.W}x${c.H} seed ${c.seed}.3mf`,blob);
   if(missing&&!$('msg').textContent)$('msg').textContent=`${missing} pieces were too small for an ID on the back; use the ID key for those.`}catch(e){busy('');console.error(e);$('msg').textContent='Export failed: '+e.message}},30)};
-$('expKey').onclick=()=>{compute();const cv=document.createElement('canvas');drawDesign(cv,Math.min(8,2400/Math.max(+S.W,+S.H)),true,true);cv.toBlob(b=>save(`Mosaic kit key seed ${S.seed}.png`,b),'image/png')};
+$('expKey').onclick=()=>{compute();const cv=document.createElement('canvas');drawDesign(cv,Math.min(8,2400/Math.max(+S.W,+S.H)),idMode()!=='none',true);cv.toBlob(b=>save(`Mosaic kit key seed ${S.seed}.png`,b),'image/png')};
 // ---------- events ----------
 const panel=$('panel');
 panel.addEventListener('input',e=>{const t=e.target,id=t.id;let m;
@@ -471,6 +472,7 @@ panel.addEventListener('input',e=>{const t=e.target,id=t.id;let m;
   else if(['shape','W','H','printer'].includes(id)){S[id]=t.type==='number'?+t.value:t.value;if(id!=='printer')S.overrides={}}
   else if(m=id.match(/^pcol_(\d+)$/)){S.palette[+m[1]].hex=t.value;buildColorsKeep()}
   else if(m=id.match(/^pname_(\d+)$/)){S.palette[+m[1]].name=t.value;return}
+  else if(id==='idmode'){const v=t.value;S.ids.idsBase=v==='both'||v==='base';S.ids.idsPiece=v==='both'||v==='piece';if(v==='none'){S.showIds=false;$('showIds').checked=false}buildFit()}
   else if(id==='baseC'||id==='numC'){S[id]=+t.value}
   else if(m=id.match(/^(fit|ids)_(.+)$/)){S[m[1]][m[2]]=t.type==='checkbox'?t.checked:(t.type==='range'?+t.value:+t.value);const s=$(`v_${m[1]}_${m[2]}`);if(s)s.textContent=t.value}
   else if(t.dataset.mode){S.roles[S.gen][t.dataset.mode].mode=t.value}

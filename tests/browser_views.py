@@ -1,6 +1,5 @@
-import asyncio,os
+import asyncio,base64,zipfile,io,re,pathlib
 from playwright.async_api import async_playwright
-import pathlib
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 M=str(ROOT/'node_modules')+'/'
 MAP={'clipper-lib@6.4.2/clipper.js':M+'clipper-lib/clipper.js','d3-delaunay.min.js':M+'d3-delaunay/dist/d3-delaunay.min.js','earcut.min.js':M+'earcut/dist/earcut.min.js','jszip.min.js':M+'jszip/dist/jszip.min.js','three.min.js':M+'three/build/three.min.js','OrbitControls.js':M+'three/examples/js/controls/OrbitControls.js'}
