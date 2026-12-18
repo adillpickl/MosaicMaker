@@ -1,0 +1,17 @@
+{
+  "name": "mosaic-maker",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Generate stained-glass and floral mosaic patterns and export them as 3D-printable press-fit kits (Bambu Studio 3MF).",
+  "scripts": {
+    "build": "./build.sh",
+    "test": "node tests/engine.test.js"
+  },
+  "devDependencies": {
+    "clipper-lib": "6.4.2",
+    "d3-delaunay": "6.0.4",
+    "earcut": "2.2.4",
+    "jszip": "3.10.1",
+    "three": "0.128.0"
+  }
+}
