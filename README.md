@@ -16,7 +16,7 @@ Open `index.html` in a browser. It is one self-contained page; libraries load fr
 
 1. **Pattern:** pick a style and adjust its sliders; *Shuffle* gives a new layout.
 2. **Frame:** shape, size and printer; *Fit height to printer bed* scales the design to fit the bed.
-3. **Colors:** edit the palette (slot number = Bambu filament slot), choose which colors fill each part of the pattern, then click pieces in the preview to repaint them.
+3. **Colors:** hit **Random palette** (pick a mood: pastel, vintage, retro, neon, jewel, earthy, ocean, floral, sunset, or a generated color harmony), or edit the palette (slot number = Bambu filament slot), choose which colors fill each part of the pattern, then click pieces in the preview to repaint them.
 4. **Fit & thickness:** lead width, press-fit clearance, base/wall/piece thickness, ID inlay depth.
 5. **IDs & keyhole:** numbers on the base and pieces, base only, pieces only, or **no numbers** at all; ID text size limits; keyholes.
 6. **Export:** *Download Bambu 3MF* and *Download ID key*.

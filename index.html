@@ -78,6 +78,8 @@ select,input[type=number],input[type=text]{width:100%;min-height:44px;border:1px
   </div></details>
   <details><summary>Colors</summary><div class="sec">
     <p class="hint">Letters become the start of each piece ID. Slot numbers match the filament slots in Bambu Studio.</p>
+    <div class="row"><label class="f">Palette mood<select id="mood"><option value="any">Any mood</option><option>Pastel</option><option>Vintage</option><option>Retro</option><option>Neon</option><option>Jewel</option><option>Earthy</option><option>Ocean</option><option>Floral</option><option>Sunset</option><option value="harmony">Color harmony (generated)</option></select></label><button id="randpal" class="primary" style="flex:0 0 auto">Random palette</button></div>
+    <p class="hint" id="palname"></p>
     <div id="pal" class="pal"></div><button id="addc">Add color</button>
     <div class="row"><label class="f">Base color<select id="baseC"></select></label><label class="f">ID color<select id="numC"></select></label></div>
     <h3 style="font-size:15px;margin-top:6px">Colors by part of the pattern</h3>
@@ -482,6 +484,36 @@ panel.addEventListener('change',e=>{if(/^pname_/.test(e.target.id)){buildColors(
 panel.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
   if(b.dataset.role){const r=S.roles[S.gen][b.dataset.role],c=+b.dataset.c;const i=r.colors.indexOf(c);if(i>=0){if(r.colors.length>1)r.colors.splice(i,1)}else r.colors.push(c);S.paint=c;buildColors();later()}
   else if(b.dataset.del){const d=+b.dataset.del;S.palette.splice(d,1);const fix=i=>i===d?0:i>d?i-1:i;S.baseC=fix(S.baseC);S.numC=fix(S.numC);S.paint=fix(S.paint);for(const g in S.roles)for(const r in S.roles[g]){S.roles[g][r].colors=[...new Set(S.roles[g][r].colors.map(fix))]}for(const k in S.overrides)S.overrides[k]=fix(S.overrides[k]);buildColors();later()}});
+
+// ---------- palette library (original sets) + harmony generator ----------
+const PALS=[
+['Pastel','Sorbet stand',['#ffc8dd','#bde0fe','#cdeac0','#fff1a8']],['Pastel','Cotton candy',['#f9c6d0','#c8b6ff','#b8f2e6','#ffe5b4']],['Pastel','Morning mint',['#c7f0db','#a8d8ea','#f6dfeb','#fdf3c4']],['Pastel','Lavender field',['#d8c8f0','#f3d1e6','#c9e4de','#f8edc8']],['Pastel','Sea glass',['#b7e4d7','#cfe8f7','#e8d7f1','#fbe3c2']],
+['Vintage','Old postcard',['#c8553d','#f2d0a4','#588b8b','#93b7be']],['Vintage','Library',['#7b2d26','#c9a66b','#3f5e5a','#e3d5b8']],['Vintage','Faded quilt',['#b56576','#e8c39e','#6d8a96','#a3b18a']],['Vintage','Tea tin',['#2f5d50','#c48d3f','#a23e48','#e6d3a3']],['Vintage','Darkroom',['#8c5e58','#d9b48f','#5b7065','#c4cdc1']],
+['Retro','Diner booth',['#e63946','#f4a261','#2a9d8f','#264653']],['Retro','Seventies den',['#d9832e','#e8b23a','#7a9a3a','#8c4a2f']],['Retro','Arcade cabinet',['#ff5e5b','#ffed66','#00cecb','#2b2d42']],['Retro','Pool party',['#ff7aa2','#ffd166','#06d6a0','#118ab2']],['Retro','Record sleeve',['#f28f3b','#c8553d','#2d3047','#93b7be']],
+['Neon','Night market',['#ff2e88','#00f0ff','#b6ff00','#7a00ff']],['Neon','Laser show',['#ff3864','#2de2e6','#f6019d','#ffd319']],['Neon','Glow stick',['#39ff14','#ff073a','#00e5ff','#ffea00']],['Neon','Synth city',['#f72585','#7209b7','#4cc9f0','#fee440']],
+['Jewel','Treasure box',['#9b1d48','#1f6f8b','#2d6a4f','#e0a100']],['Jewel','Cathedral',['#b5172f','#1d3fa1','#f2a900','#146b3a']],['Jewel','Gem tray',['#7b2cbf','#0096c7','#d00000','#2a9134']],['Jewel','Peacock',['#005f73','#0a9396','#ee9b00','#9b2226']],['Jewel','Velvet',['#6a0572','#ab83a1','#1b998b','#e8c547']],
+['Earthy','Canyon',['#a44a3f','#d4a373','#6b705c','#ccd5ae']],['Earthy','Forest floor',['#606c38','#283618','#dda15e','#bc6c25']],['Earthy','Terracotta',['#c0603b','#e6b89c','#7d8f69','#4a4e3a']],['Earthy','Clay studio',['#b07156','#e9c46a','#8a9a5b','#d8c3a5']],['Earthy','Desert bloom',['#d17a5a','#f0c987','#88a07f','#c58a9a']],
+['Ocean','Tide pool',['#03045e','#0077b6','#00b4d8','#90e0ef']],['Ocean','Reef',['#0b7a75','#19b8a6','#f28482','#f6bd60']],['Ocean','Harbor',['#1d3557','#457b9d','#a8dadc','#e63946']],['Ocean','Lagoon',['#2ec4b6','#cbf3f0','#ff9f1c','#3a86ff']],['Ocean','Deep water',['#0d3b66','#3e7cb1','#81a4cd','#dbe4ee']],
+['Floral','Rose garden',['#c9184a','#ff758f','#2d6a4f','#95d5b2']],['Floral','Tulip row',['#ef476f','#ffd166','#7bc950','#9d4edd']],['Floral','Wildflowers',['#f77f00','#fcbf49','#7b2cbf','#52b788']],['Floral','Peony',['#e5989b','#b5838d','#6d6875','#a3c4a8']],['Floral','Sunflower',['#f9c80e','#8b5a2b','#3a7d44','#5dade2']],
+['Sunset','Golden hour',['#ff9f1c','#ffbf69','#cb997e','#6d597a']],['Sunset','Dusk',['#355070','#6d597a','#b56576','#eaac8b']],['Sunset','Ember',['#9d0208','#dc2f02','#f48c06','#ffba08']],['Sunset','Afterglow',['#f8961e','#f9844a','#ff6f91','#5a4fcf']]];
+const hsl2hex=(h,s,l)=>{s/=100;l/=100;const k=n=>(n+h/30)%12,a=s*Math.min(l,1-l),f=n=>l-a*Math.max(-1,Math.min(k(n)-3,9-k(n),1));return'#'+[f(0),f(8),f(4)].map(x=>Math.round(x*255).toString(16).padStart(2,'0')).join('')};
+const hex2hsl=hex=>{const n=parseInt(hex.slice(1),16);let r=(n>>16)/255,g=(n>>8&255)/255,b=(n&255)/255;const mx=Math.max(r,g,b),mn=Math.min(r,g,b);let h=0,s=0,l=(mx+mn)/2;if(mx!==mn){const d=mx-mn;s=l>0.5?d/(2-mx-mn):d/(mx+mn);h=mx===r?(g-b)/d+(g<b?6:0):mx===g?(b-r)/d+2:(r-g)/d+4;h*=60}return[h,s*100,l*100]};
+const HUES=[[15,'Red'],[35,'Orange'],[50,'Gold'],[65,'Yellow'],[90,'Lime'],[150,'Green'],[175,'Teal'],[200,'Sky'],[230,'Blue'],[265,'Indigo'],[290,'Violet'],[320,'Magenta'],[345,'Pink'],[361,'Red']];
+function colorName(hex){const[h,s,l]=hex2hsl(hex);if(s<12)return l>85?'White':l<18?'Black':l>60?'Light gray':'Gray';const base=HUES.find(x=>h<x[0])[1];return(l>78?'Pale ':l>62?'Light ':l<30?'Deep ':'')+base}
+function harmony(){const h=Math.random()*360,type=['analogous','triad','complement','split'][Math.floor(Math.random()*4)];const hs=type==='analogous'?[h,h+28,h+56,h-28]:type==='triad'?[h,h+120,h+240,h+12]:type==='complement'?[h,h+180,h+15,h+195]:[h,h+150,h+210,h+20];const s=55+Math.random()*30;return{name:`${type[0].toUpperCase()+type.slice(1)} harmony`,cols:hs.map((x,i)=>hsl2hex((x+360)%360,s-(i%2)*10,[50,62,40,72][i]))}}
+const shade=(hex,dl)=>{const[h,s,l]=hex2hsl(hex);return hsl2hex(h,s,Math.max(8,Math.min(92,l+dl)))};
+function randomPalette(){const mood=$('mood').value;let pick;
+  if(mood==='harmony')pick=harmony();else{const pool=PALS.filter(p=>mood==='any'||p[0]===mood);const p=pool[Math.floor(Math.random()*pool.length)];pick={name:`${p[1]} (${p[0].toLowerCase()})`,cols:[...p[2]].sort(()=>Math.random()-0.5)}}
+  const main=pick.cols,extra=main.map(c=>shade(c,hex2hsl(c)[2]>60?-18:16));
+  S.palette=[{name:'Black',hex:'#17161c'},{name:'White',hex:'#f7f4ec'},...main.map(h=>({name:colorName(h),hex:h})),...extra.map(h=>({name:colorName(h)+' 2',hex:h}))];
+  const seen={};S.palette.forEach(c=>{seen[c.name]=(seen[c.name]||0)+1;if(seen[c.name]>1)c.name+=' '+seen[c.name]});
+  S.baseC=0;S.numC=1;S.paint=2;S.overrides={};
+  const M=[2,3,4,5],X=[6,7,8,9];
+  for(const g in MM.GEN){const R=S.roles[g]={};MM.GEN[g].roles.forEach((r,i)=>{const multi=/glass|tiles|background|corners/.test(r);R[r]={colors:multi?(r==='glass'||r==='tiles'?[...M]:[M[i%4],X[i%4]]):[M[i%4]],mode:r==='background'?'vertical':'random'}});
+    if(g==='floral'){R.leaves={colors:[M[2],X[2]],mode:'random'};R.background={colors:[M[3],X[3]],mode:'vertical'};R.petals={colors:[M[0]],mode:'random'};R['petals 2']={colors:[M[1],X[0]],mode:'random'};R.centers={colors:[X[1]],mode:'random'}}
+    if(g==='geometric'){R.tiles={colors:[M[0],M[1],X[0],X[1]],mode:'random'};R.accent={colors:[M[2],M[3]],mode:'random'}}}
+  $('palname').textContent='Palette: '+pick.name;buildColors();later()}
+$('randpal').onclick=randomPalette;
 $('addc').onclick=()=>{if(S.palette.length>=16){$('msg').textContent='16 colors is the most this kit supports.';return}S.palette.push({name:'New color',hex:'#'+Math.floor(Math.random()*0xffffff).toString(16).padStart(6,'0')});buildColors();later()};
 $('shuffle').onclick=()=>{S.seed=1+Math.floor(Math.random()*99999);S.overrides={};$('seed').value=S.seed;later()};
 $('fitbed').onclick=()=>{const bed=MM.PRINTERS[S.printer];const uw=bed.ux1-bed.ux0-4,uh=bed.uy1-bed.uy0-4;const k=Math.min(uw/S.W,uh/S.H);S.W=Math.floor(S.W*k);S.H=Math.floor(S.H*k);buildFrame();$('fitmsg').textContent=`Sized to ${S.W} × ${S.H} mm for the ${S.printer}.`;S.overrides={};later()};

@@ -78,6 +78,8 @@ select,input[type=number],input[type=text]{width:100%;min-height:44px;border:1px
   </div></details>
   <details><summary>Colors</summary><div class="sec">
     <p class="hint">Letters become the start of each piece ID. Slot numbers match the filament slots in Bambu Studio.</p>
+    <div class="row"><label class="f">Palette mood<select id="mood"><option value="any">Any mood</option><option>Pastel</option><option>Vintage</option><option>Retro</option><option>Neon</option><option>Jewel</option><option>Earthy</option><option>Ocean</option><option>Floral</option><option>Sunset</option><option value="harmony">Color harmony (generated)</option></select></label><button id="randpal" class="primary" style="flex:0 0 auto">Random palette</button></div>
+    <p class="hint" id="palname"></p>
     <div id="pal" class="pal"></div><button id="addc">Add color</button>
     <div class="row"><label class="f">Base color<select id="baseC"></select></label><label class="f">ID color<select id="numC"></select></label></div>
     <h3 style="font-size:15px;margin-top:6px">Colors by part of the pattern</h3>
