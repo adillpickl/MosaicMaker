@@ -25,7 +25,9 @@ Open `index.html` in a browser. It is one self-contained page; libraries load fr
 
 A Bambu Studio project normally carries a full `project_settings.config` for its printer and filaments. Mosaic Maker cannot guess that file for every printer and Studio version, so without one Studio warns and loads geometry only (plates, colors and modifiers still come through).
 
-To get a clean project: in Bambu Studio choose your printer, load your filaments in palette order (slot 1 = color A, and so on), save an **empty project**, and pick it under **Frame → Bambu project template**. Exports then include that file, with filament colors set from the palette.
+Tested on Bambu Studio 2.08 with an H2C: with a template, the file opens with all plates, colors and ID modifiers and no warnings. To get a clean project: in Bambu Studio choose your printer, load your filaments in palette order (slot 1 = color A, and so on), save an **empty project**, and pick it under **Frame → Bambu project template**. Exports then include that file, with filament colors set from the palette.
+
+Mosaic Maker also skips any piece under 14 mm³. Bambu Studio offers to rescale the *whole* file whenever one object is under 8 mm³, which distorts every part if you accept. The prime tower is placed beside the base and in a reserved top band on the color plates.
 
 ## How it's built
 

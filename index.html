@@ -276,7 +276,7 @@ function layout(cfg){
   const raw=gen.make(cfg.params,cfg.W,cfg.H,Fp,R);
   const pockets=[];
   raw.forEach((r,ri)=>{const p=r.paths||[toP(r.pts)];let q=inter(p,Fp);q=offset(q,-cfg.lead/2);
-    for(const isl of islands(clean(q))){const paths=islPaths(isl);const a=area(paths);if(a<cfg.minArea)continue;const pl=polylabel(paths.map(fromP),0.1);if(pl.r*2<cfg.minWidth)continue;pockets.push({paths,role:r.role,area:a,cx:pl.x,cy:pl.y,r:pl.r,src:ri})}});
+    for(const isl of islands(clean(q))){const paths=islPaths(isl);const a=area(paths);if(a<Math.max(cfg.minArea,14/(cfg.piece||2.4)))continue;const pl=polylabel(paths.map(fromP),0.1);if(pl.r*2<cfg.minWidth)continue;pockets.push({paths,role:r.role,area:a,cx:pl.x,cy:pl.y,r:pl.r,src:ri})}});
   return{F,Fp,pockets};
 }
 // colour assignment
@@ -330,7 +330,8 @@ function kit(L,cfg,progress){
   return{base,baseNum,pieces:out,walls,labels:lab};
 }
 // ---------- pack per colour ----------
-function pack(pieces,bed){const plates=[[]];let x=0,y=0,rowh=0;const gap=3,UW=bed.ux1-bed.ux0,UH=bed.uy1-bed.uy0;
+const TOWER=70; // top band kept free for the prime tower on colour plates
+function pack(pieces,bed){const plates=[[]];let x=0,y=0,rowh=0;const gap=3,UW=bed.ux1-bed.ux0,UH=bed.uy1-bed.uy0-TOWER;
   const items=pieces.map(p=>{const pts=p.paths.map(fromP).flat();const a=-pcaAngle(pts);const c=Math.cos(a*Math.PI/180),s=Math.sin(a*Math.PI/180);const rot=(x,y)=>[x*c-y*s,x*s+y*c];const rp=xform(p.paths,rot);const b=bbox(rp);return{p,rot,b,w:b[2]-b[0],h:b[3]-b[1]}}).sort((a,b)=>b.h-a.h);
   for(const it of items){if(x+it.w>UW){x=0;y+=rowh+gap;rowh=0}if(y+it.h>UH){plates.push([]);x=y=rowh=0}plates[plates.length-1].push({...it,tx:bed.ux0+x-it.b[0],ty:bed.uy0+y-it.b[1]});x+=it.w+gap;rowh=Math.max(rowh,it.h)}
   return plates}
@@ -338,7 +339,7 @@ function moveMesh(M,rot,tx,ty){const v=M.v.slice();for(let i=0;i<v.length;i+=3){
 // ---------- Bambu 3MF ----------
 function uuid(){return'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,c=>{const r=Math.random()*16|0;return(c==='x'?r:(r&3|8)).toString(16)})}
 const esc=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
-function build3mf(plates,bed,title,tpl){ // plates: [{name, objects:[{name, x,y, parts:[{name,mesh,slot}]}]}]
+function build3mf(plates,bed,title,tpl,appVer){ // plates: [{name, objects:[{name, x,y, parts:[{name,mesh,slot}]}]}]
   const n=plates.length,v=Math.sqrt(n),r=Math.round(v),cols=v>r?r+1:r,STX=bed.w*1.2,STY=bed.d*1.2;
   const meshes=[],tops=[],items=[],cfg=['<?xml version="1.0" encoding="UTF-8"?>','<config>'],pl=[];let mid=1,oid=100000,ident=100;
   plates.forEach((P,pi)=>{const ox=(pi%cols)*STX,oy=-Math.floor(pi/cols)*STY;const inst=[];
@@ -360,7 +361,7 @@ function build3mf(plates,bed,title,tpl){ // plates: [{name, objects:[{name, x,y,
     '_rels/.rels':'<?xml version="1.0" encoding="UTF-8"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">\n <Relationship Target="/3D/3dmodel.model" Id="rel-1" Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/>\n</Relationships>\n',
     '3D/_rels/3dmodel.model.rels':'<?xml version="1.0" encoding="UTF-8"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">\n <Relationship Target="/3D/Objects/object_1.model" Id="rel-1" Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/>\n</Relationships>\n',
     '3D/Objects/object_1.model':`<?xml version="1.0" encoding="UTF-8"?>\n<model unit="millimeter" xml:lang="en-US" ${NS}>\n <metadata name="BambuStudio:3mfVersion">1</metadata>\n <resources>\n${meshes.join('\n')}\n </resources>\n <build/>\n</model>\n`,
-    '3D/3dmodel.model':`<?xml version="1.0" encoding="UTF-8"?>\n<model unit="millimeter" xml:lang="en-US" ${NS}>\n <metadata name="Application">BambuStudio-02.00.00.00</metadata>\n <metadata name="BambuStudio:3mfVersion">1</metadata>\n <metadata name="Title">${esc(title)}</metadata>\n <resources>\n${tops.join('\n')}\n </resources>\n <build p:UUID="${uuid()}">\n${items.join('\n')}\n </build>\n</model>\n`,
+    '3D/3dmodel.model':`<?xml version="1.0" encoding="UTF-8"?>\n<model unit="millimeter" xml:lang="en-US" ${NS}>\n <metadata name="Application">BambuStudio-${appVer||'02.00.00.00'}</metadata>\n <metadata name="BambuStudio:3mfVersion">1</metadata>\n <metadata name="Title">${esc(title)}</metadata>\n <resources>\n${tops.join('\n')}\n </resources>\n <build p:UUID="${uuid()}">\n${items.join('\n')}\n </build>\n</model>\n`,
     'Metadata/model_settings.config':cfg.join('\n')+'\n'};
   if(tpl)files['Metadata/project_settings.config']=tpl;
   return files;
@@ -368,7 +369,7 @@ function build3mf(plates,bed,title,tpl){ // plates: [{name, objects:[{name, x,y,
 const PRINTERS={
  'Bambu H2C':{w:330,d:320,ux0:27,ux1:323,uy0:6,uy1:314},'Bambu H2D':{w:350,d:320,ux0:27,ux1:323,uy0:6,uy1:314},'Bambu H2S':{w:340,d:320,ux0:6,ux1:334,uy0:6,uy1:314},
  'Bambu X1 / P1 / P2S':{w:256,d:256,ux0:6,ux1:250,uy0:6,uy1:250},'Bambu A1':{w:256,d:256,ux0:6,ux1:250,uy0:6,uy1:250},'Bambu A1 mini':{w:180,d:180,ux0:5,ux1:175,uy0:5,uy1:175}};
-return{rng,layout,assignColors,assignIds,kit,pack,moveMesh,build3mf,GEN,PRINTERS,frame,fromP,toP,islands,islPaths,bbox,LETTERS,extrude,mesh,offset,union,diff,area};
+return{TOWER,rng,layout,assignColors,assignIds,kit,pack,moveMesh,build3mf,GEN,PRINTERS,frame,fromP,toP,islands,islPaths,bbox,LETTERS,extrude,mesh,offset,union,diff,area};
 })();
 if(typeof module!=='undefined')module.exports=MM;
 </script>
@@ -454,14 +455,17 @@ function showPlates(){const c={...cfg(),idsBase:false,idsPiece:false};const piec
 // ---------- export ----------
 let TPL=null;
 $('tpl').addEventListener('change',async e=>{const f=e.target.files[0];if(!f)return;try{const z=await JSZip.loadAsync(f);const c=z.file('Metadata/project_settings.config');if(!c)throw new Error('no project settings inside');const txt=await c.async('string');const j=JSON.parse(txt);TPL=j;const n=(j.filament_colour||[]).length;$('tplmsg').textContent=`Using ${f.name}: ${j.printer_settings_id||'printer'} with ${n} filaments.`+(n<S.palette.length?` Your palette has ${S.palette.length} colors, so add filaments in Bambu Studio up to slot ${S.palette.length} and save the template again.`:'')}catch(err){TPL=null;$('tplmsg').textContent='That file is not a Bambu Studio project ('+err.message+').'}});
-function tplText(){if(!TPL)return null;const j=JSON.parse(JSON.stringify(TPL));if(Array.isArray(j.filament_colour))S.palette.forEach((c,i)=>{if(i<j.filament_colour.length)j.filament_colour[i]=c.hex.toUpperCase()});return JSON.stringify(j,null,4)}
+function tplText(np,bed,bx,W){if(!TPL)return null;const j=JSON.parse(JSON.stringify(TPL));
+  const tw=+(j.prime_tower_width||35);let x0=bx+W+8;if(x0+tw>bed.ux1)x0=bx-tw-8;if(x0<bed.ux0)x0=+((j.wipe_tower_x||['165'])[0]);
+  const cx=String(Math.round(bed.ux0+(bed.ux1-bed.ux0-tw)/2)),cy=String(Math.round(bed.uy1-MM.TOWER+8));
+  j.wipe_tower_x=[String(Math.round(x0)),...Array(np-1).fill(cx)];j.wipe_tower_y=[String(bed.uy0+20),...Array(np-1).fill(cy)];if(Array.isArray(j.filament_colour))S.palette.forEach((c,i)=>{if(i<j.filament_colour.length)j.filament_colour[i]=c.hex.toUpperCase()});return JSON.stringify(j,null,4)}
 let DL=null;(async()=>{try{DL=await window.claude?.use?.('downloads')}catch(e){DL=null}if(!DL){['exp3mf','expKey'].forEach(i=>$(i).title='Downloads are not available in this view')}})();
 const busy=t=>{const b=$('busy');b.textContent=t||'';b.style.display=t?'block':'none'};
 async function save(name,data){if(!DL){$('msg').textContent='Downloads are not available in this view. Open the artifact on claude.ai to download files.';return}
   try{await DL.save({filename:name,data});$('msg').textContent=''}catch(e){$('msg').textContent=e.code==='declined'?'Download cancelled.':'Could not save the file ('+(e.code||e.message)+').'}}
 $('exp3mf').onclick=()=>{busy('Building kit with IDs…');setTimeout(async()=>{try{compute();const c=cfg();const K=MM.kit(L,c);const {bed,plates,bx,by}=platesData(K,c);const slot=i=>i+1;
   const P3=plates.map(p=>({name:p.name,objects:p.base?[{name:'Base',x:bx,y:by,parts:[{name:'Base',mesh:K.base,slot:slot(S.baseC)},{name:'Base IDs',mesh:K.baseNum,slot:slot(S.numC),modifier:true}]}]:p.items.map(it=>({name:it.p.id,x:it.tx,y:it.ty,parts:[{name:it.p.id,mesh:MM.moveMesh(it.p.body,it.rot,0,0),slot:slot(it.p.color)},{name:'ID '+it.p.id,mesh:MM.moveMesh(it.p.num,it.rot,0,0),slot:slot(it.p.color===S.numC?S.baseC:S.numC),modifier:true}]}))}));
-  const files=MM.build3mf(P3,bed,'Mosaic kit',tplText());const z=new JSZip();for(const k in files)z.file(k,files[k]);busy('Zipping…');const blob=await z.generateAsync({type:'blob',compression:'DEFLATE'});busy('');
+  const files=MM.build3mf(P3,bed,'Mosaic kit',tplText(P3.length,bed,bx,c.W),TPL&&TPL.version);const z=new JSZip();for(const k in files)z.file(k,files[k]);busy('Zipping…');const blob=await z.generateAsync({type:'blob',compression:'DEFLATE'});busy('');
   const missing=c.idsPiece?K.pieces.filter(p=>!p.label).length:0;$('msg').textContent='';await save(`Mosaic kit ${S.gen} ${c.W}x${c.H} seed ${c.seed}.3mf`,blob);
   if(missing&&!$('msg').textContent)$('msg').textContent=`${missing} pieces were too small for an ID on the back; use the ID key for those.`}catch(e){busy('');console.error(e);$('msg').textContent='Export failed: '+e.message}},30)};
 $('expKey').onclick=()=>{compute();const cv=document.createElement('canvas');drawDesign(cv,Math.min(8,2400/Math.max(+S.W,+S.H)),idMode()!=='none',true);cv.toBlob(b=>save(`Mosaic kit key seed ${S.seed}.png`,b),'image/png')};
