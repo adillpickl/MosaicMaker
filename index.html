@@ -270,14 +270,43 @@ geometric:{name:'Geometric tiles',roles:['tiles','accent'],params:[['tile','Tile
     return c.map(p=>({pts:p,role:R()<P.accent?'accent':'tiles'}))}}
 };
 // ---------- pipeline: regions -> pockets/pieces ----------
+// Smallest printable piece: widest inscribed circle (mm) and top area (mm2). 14 mm3 is the Bambu Studio rescale guard.
+const minPieceArea=cfg=>Math.max(cfg.minArea||0,1.25*cfg.minWidth*cfg.minWidth,14/(cfg.piece||2.4));
+// the pocket(s) a region leaves once the lead lines are taken off, each marked ok if its finished piece is big enough
+function insets(paths,cfg){const clr=cfg.clr||0;return islands(clean(offset(paths,-cfg.lead/2))).map(isl=>{const q=islPaths(isl);const pl=polylabel(q.map(fromP),0.1);
+  return{paths:q,cx:pl.x,cy:pl.y,r:pl.r,ok:(pl.r-clr)*2>=cfg.minWidth&&area(offset(q,-clr))>=minPieceArea(cfg)}})}
+// Join every too-small region to the neighbour it shares the longest edge with, so it takes that neighbour's colour
+// and the base pocket grows to match. Edits `regions` in place; returns how many were joined.
+function mergeSmall(regions,cfg){
+  const D=0.05,box=r=>r.box||(r.box=bbox(r.paths)),near=(a,b)=>{const p=box(a),q=box(b);return p[0]<=q[2]+1&&q[0]<=p[2]+1&&p[1]<=q[3]+1&&q[1]<=p[3]+1};
+  const join=(a,b)=>clean(offset(union(offset(a,0.02),offset(b,0.02)),-0.02));
+  // a lead line can pinch a region into a good part plus scraps: cut the scraps loose so they get joined too
+  const split=r=>{const ins=insets(r.paths,cfg);if(!ins.some(q=>q.ok)){r.small=true;return}
+    for(const q of ins)if(!q.ok){const g=inter(offset(q.paths,cfg.lead/2+0.02),r.paths);const rest=diff(r.paths,g);if(!rest.length)continue;r.paths=rest;r.box=null;regions.push({paths:g,role:r.role,src:r.src,small:true,from:r})}};
+  [...regions].forEach(split);
+  let n=0;const todo=()=>regions.filter(r=>r.small&&!r.stuck).sort((a,b)=>area(a.paths)-area(b.paths))[0];
+  for(let s;s=todo();){const grown=offset(s.paths,D);
+    // same part of the pattern counts triple, so background scraps go to background rather than squaring off a petal
+    const nb=regions.filter(r=>r!==s&&r!==s.from&&near(r,s)).map(r=>({r,edge:area(inter(grown,r.paths))/D})).filter(x=>x.edge>0.2).sort((a,b)=>b.edge*(b.r.role===s.role?3:1)-a.edge*(a.r.role===s.role?3:1));
+    let pick=null,gain=0.5;
+    for(const{r}of nb){const u=join(r.paths,s.paths);if(islands(u).length>1)continue;const ins=insets(u,cfg);
+      // best: the join is one solid piece (two small ones may join up and keep growing)
+      if(ins.length<2||ins.every(q=>q.ok)){pick={r,u,ins};break}
+      // otherwise remember the neighbour that wins back the most printable area
+      const good=l=>l.reduce((t,q)=>t+(q.ok?area(q.paths):0),0),g=good(ins)-good(insets(r.paths,cfg));if(g>gain){gain=g;pick={r,u,ins}}}
+    if(pick){const{r,u,ins}=pick;r.paths=u;r.box=null;r.small=!ins.some(q=>q.ok);regions.splice(regions.indexOf(s),1);n++;for(const q of regions)if(q.stuck&&near(q,r))q.stuck=false}
+    else s.stuck=true}
+  return n;
+}
 function layout(cfg){
   const F=frame(cfg.shape,cfg.W,cfg.H),Fp=[toP(F)];
   const gen=GEN[cfg.gen];const R=rng(cfg.seed);
   const raw=gen.make(cfg.params,cfg.W,cfg.H,Fp,R);
+  const regions=[];raw.forEach((r,ri)=>{for(const isl of islands(inter(r.paths||[toP(r.pts)],Fp)))regions.push({paths:islPaths(isl),role:r.role,src:ri})});
+  const merged=mergeSmall(regions,cfg);
   const pockets=[];
-  raw.forEach((r,ri)=>{const p=r.paths||[toP(r.pts)];let q=inter(p,Fp);q=offset(q,-cfg.lead/2);
-    for(const isl of islands(clean(q))){const paths=islPaths(isl);const a=area(paths);if(a<Math.max(cfg.minArea,14/(cfg.piece||2.4)))continue;const pl=polylabel(paths.map(fromP),0.1);if(pl.r*2<cfg.minWidth)continue;pockets.push({paths,role:r.role,area:a,cx:pl.x,cy:pl.y,r:pl.r,src:ri})}});
-  return{F,Fp,pockets};
+  for(const r of regions)for(const q of insets(r.paths,cfg))if(q.ok)pockets.push({paths:q.paths,role:r.role,area:area(q.paths),cx:q.cx,cy:q.cy,r:q.r,src:r.src});
+  return{F,Fp,pockets,merged};
 }
 // colour assignment
 function assignColors(L,cfg){const R=rng(cfg.seed*7+3);const W=cfg.W,H=cfg.H;
@@ -369,7 +398,7 @@ function build3mf(plates,bed,title,tpl,appVer){ // plates: [{name, objects:[{nam
 const PRINTERS={
  'Bambu H2C':{w:330,d:320,ux0:27,ux1:323,uy0:6,uy1:314},'Bambu H2D':{w:350,d:320,ux0:27,ux1:323,uy0:6,uy1:314},'Bambu H2S':{w:340,d:320,ux0:6,ux1:334,uy0:6,uy1:314},
  'Bambu X1 / P1 / P2S':{w:256,d:256,ux0:6,ux1:250,uy0:6,uy1:250},'Bambu A1':{w:256,d:256,ux0:6,ux1:250,uy0:6,uy1:250},'Bambu A1 mini':{w:180,d:180,ux0:5,ux1:175,uy0:5,uy1:175}};
-return{TOWER,rng,layout,assignColors,assignIds,kit,pack,moveMesh,build3mf,GEN,PRINTERS,frame,fromP,toP,islands,islPaths,bbox,LETTERS,extrude,mesh,offset,union,diff,area};
+return{TOWER,rng,minPieceArea,layout,assignColors,assignIds,kit,pack,moveMesh,build3mf,GEN,PRINTERS,frame,fromP,toP,islands,islPaths,bbox,LETTERS,extrude,mesh,offset,union,diff,area};
 })();
 if(typeof module!=='undefined')module.exports=MM;
 </script>
@@ -381,7 +410,7 @@ const ROLES0={glass:{glass:{colors:[8,9,10,6],mode:'random'}},
  rose:{center:{colors:[4],mode:'random'},'ring 1':{colors:[2],mode:'random'},'ring 2':{colors:[8],mode:'random'},'ring 3':{colors:[4,5],mode:'random'},'ring 4':{colors:[10],mode:'random'},'ring 5':{colors:[6],mode:'random'},corners:{colors:[9,8],mode:'random'}},
  floral:{petals:{colors:[2],mode:'random'},'petals 2':{colors:[3,10],mode:'random'},centers:{colors:[4],mode:'random'},leaves:{colors:[6,7],mode:'random'},background:{colors:[8,9],mode:'vertical'}},
  geometric:{tiles:{colors:[8,9,6],mode:'random'},accent:{colors:[4,2],mode:'random'}}};
-const FIT=[['lead','Lead line width (mm)',0.8,4,1.6,0.1],['clr','Press-fit clearance per side (mm)',0,0.4,0.15,0.01],['back','Base backing (mm)',3,8,4.6,0.1],['wall','Wall height above backing (mm)',0.6,4,1.4,0.1],['piece','Piece thickness (mm)',1.2,5,2.4,0.1],['inlay','ID inlay depth (mm)',0.2,1.2,0.6,0.1],['minWidth','Smallest piece kept (mm)',1,8,2,0.1]];
+const FIT=[['lead','Lead line width (mm)',0.8,4,1.6,0.1],['clr','Press-fit clearance per side (mm)',0,0.4,0.15,0.01],['back','Base backing (mm)',3,8,4.6,0.1],['wall','Wall height above backing (mm)',0.6,4,1.4,0.1],['piece','Piece thickness (mm)',1.2,5,2.4,0.1],['inlay','ID inlay depth (mm)',0.2,1.2,0.6,0.1],['minWidth','Smallest piece (mm across)',2,10,4,0.1]];
 const IDS=[['minH','Smallest ID text (mm)',1.5,4,2,0.1],['maxH','Largest ID text (mm)',4,14,8,0.5],['keyTop','Keyhole distance from top (mm)',4,40,10,1]];
 let S;
 function defaults(){const params={};for(const g in MM.GEN){params[g]={};for(const p of MM.GEN[g].params)params[g][p[0]]=Array.isArray(p[2])?p[2][0]:p[4]}
@@ -404,12 +433,12 @@ function buildColors(){
   const R=S.roles[S.gen]=S.roles[S.gen]||{};
   $('roles').innerHTML=MM.GEN[S.gen].roles.filter(r=>!(S.gen==='rose'&&/^ring (\d)/.test(r)&&+r.slice(5)>S.params.rose.rings)).map(r=>{R[r]=R[r]||{colors:[2],mode:'random'};return`<div class="role"><h3>${esc(r[0].toUpperCase()+r.slice(1))}</h3><div class="chips">${S.palette.map((c,i)=>`<button class="chip${R[r].colors.includes(i)?' on':''}" data-role="${esc(r)}" data-c="${i}" style="background:${c.hex}" title="${esc(c.name)}" aria-pressed="${R[r].colors.includes(i)}"></button>`).join('')}</div>${R[r].colors.length>1?`<select data-mode="${esc(r)}" aria-label="Color spread">${[['random','Mixed at random'],['vertical','Fade bottom to top'],['horizontal','Fade left to right'],['radial','Fade from center']].map(([v,t])=>`<option value="${v}"${R[r].mode===v?' selected':''}>${t}</option>`).join('')}</select>`:''}</div>`}).join('');
   $('paint').style.background=S.palette[S.paint]?.hex||'#000';}
-function buildFit(){$('fitsec').innerHTML=FIT.map(f=>slider('fit',f)).join('')+'<p class="hint">Clearance is the gap on each side of a piece. Print one plate first to test the fit.</p>';
+function buildFit(){$('fitsec').innerHTML=FIT.map(f=>slider('fit',f)).join('')+'<p class="hint">Clearance is the gap on each side of a piece. Print one plate first to test the fit. Anything under the smallest piece size joins the neighbor it shares the longest edge with.</p>';
   $('idsec').innerHTML=`<label class="f">Numbers<select id="idmode">${[['both','On the base and the pieces'],['base','On the base only'],['piece','On the pieces only'],['none','No numbers']].map(([v,t])=>`<option value="${v}"${idMode()===v?' selected':''}>${t}</option>`).join('')}</select></label>`+IDS.slice(0,2).map(f=>slider('ids',f)).join('')+`<label class="f">Keyholes<select id="ids_keyholes">${[0,1,2].map(n=>`<option value="${n}"${+S.ids.keyholes===n?' selected':''}>${['None','One, centered','Two, side by side'][n]}</option>`).join('')}</select></label>`+slider('ids',IDS[2])+'<p class="hint">Numbers are modifiers in the ID color, set into the base and the pieces. Pieces too small for readable text get no number; the key shows them.</p>';const off=idMode()==='none';['ids_minH','ids_maxH'].forEach(i=>{$(i).disabled=off;$(i).closest('label').style.opacity=off?0.45:1})}
 const idMode=()=>S.ids.idsBase&&S.ids.idsPiece?'both':S.ids.idsBase?'base':S.ids.idsPiece?'piece':'none';
 function buildAll(){buildPattern();buildFrame();buildColors();buildFit()}
 // ---------- compute + draw ----------
-function geomKey(){const c=cfg();return JSON.stringify([c.gen,c.shape,c.W,c.H,c.seed,c.params,c.lead,c.minWidth])}
+function geomKey(){const c=cfg();return JSON.stringify([c.gen,c.shape,c.W,c.H,c.seed,c.params,c.lead,c.minWidth,c.clr,c.piece])}
 function compute(){const k=geomKey();if(k!==layoutKey){L=MM.layout(cfg());layoutKey=k}MM.assignColors(L,cfg());MM.assignIds(L);dirty3d=true}
 const lum=h=>{const n=parseInt(h.slice(1),16);return(0.299*(n>>16)+0.587*(n>>8&255)+0.114*(n&255))/255};
 function drawDesign(cv,ppmm,withIds,legend){const c=cfg();const pad=legend?40:6;const lh=legend?90:0;cv.width=Math.round(c.W*ppmm+pad*2);cv.height=Math.round(c.H*ppmm+pad*2+lh+(legend?50:0));
@@ -427,7 +456,7 @@ function draw(){const cv=$('cv');const box=$('view').getBoundingClientRect();con
 function stats(){const c=cfg();const used=new Set(L.pockets.map(p=>p.color));const bed=MM.PRINTERS[S.printer];let plates=1;
   for(const ci of used){const ps=L.pockets.filter(p=>p.color===ci).map(p=>({paths:MM.offset(p.paths,-c.clr)})).filter(p=>p.paths.length);plates+=MM.pack(ps,bed).length}
   const fits=c.W<=bed.ux1-bed.ux0&&c.H<=bed.uy1-bed.uy0||c.H<=bed.ux1-bed.ux0&&c.W<=bed.uy1-bed.uy0;
-  $('stats').innerHTML=[['Size',`${c.W} × ${c.H} mm`],['Pieces',L.pockets.length],['Colors',used.size],['Print plates',plates],['Total height',`${(c.back+c.wall).toFixed(1)} + ${(c.piece-c.wall).toFixed(1)} mm`]].map(([k,v])=>`<div>${k}<b>${v}</b></div>`).join('');
+  $('stats').innerHTML=[['Size',`${c.W} × ${c.H} mm`],['Pieces',L.pockets.length],['Tiny pieces merged',L.merged],['Colors',used.size],['Print plates',plates],['Total height',`${(c.back+c.wall).toFixed(1)} + ${(c.piece-c.wall).toFixed(1)} mm`]].map(([k,v])=>`<div>${k}<b>${v}</b></div>`).join('');
   $('msg').textContent=fits?'':`The base is larger than the ${S.printer} bed. Lower the size or use "Fit height to printer bed".`}
 function refresh(){compute();if(tab==='2d')draw();else if(tab==='3d'){stats();show3d()}else{stats();showPlates()}}
 let deb;const later=()=>{clearTimeout(deb);deb=setTimeout(()=>{try{refresh()}catch(e){console.error(e);$('msg').textContent='Something went wrong building that layout: '+e.message}},120)};

@@ -27,7 +27,7 @@ A Bambu Studio project normally carries a full `project_settings.config` for its
 
 Tested on Bambu Studio 2.08 with an H2C: with a template, the file opens with all plates, colors and ID modifiers and no warnings. To get a clean project: in Bambu Studio choose your printer, load your filaments in palette order (slot 1 = color A, and so on), save an **empty project**, and pick it under **Frame → Bambu project template**. Exports then include that file, with filament colors set from the palette.
 
-Mosaic Maker also skips any piece under 14 mm³. Bambu Studio offers to rescale the *whole* file whenever one object is under 8 mm³, which distorts every part if you accept. The prime tower is placed beside the base and in a reserved top band on the color plates.
+Pieces that would be too small to print are merged, not dropped: each one joins the neighbor it shares the longest edge with, takes that neighbor's color, and the base pocket grows to match. **Smallest piece** (Fit & thickness) sets the cutoff, 4 mm across by default. Nothing goes under 14 mm³, because Bambu Studio offers to rescale the *whole* file whenever one object is under 8 mm³, which distorts every part if you accept. The prime tower is placed beside the base and in a reserved top band on the color plates.
 
 ## How it's built
 
@@ -38,7 +38,7 @@ Mosaic Maker also skips any piece under 14 mm³. Bambu Studio offers to rescale 
 | `src/page.html` | Page markup and styles. |
 | `build.sh` | Joins the three into `index.html`. |
 
-Pipeline: **generator → regions → pockets** (region shrunk by half the lead width) **→ pieces** (pocket shrunk by the clearance) **→ IDs** (fitted inside each pocket / mirrored piece back) **→ meshes → plates → 3MF**.
+Pipeline: **generator → regions → tiny regions merged → pockets** (region shrunk by half the lead width) **→ pieces** (pocket shrunk by the clearance) **→ IDs** (fitted inside each pocket / mirrored piece back) **→ meshes → plates → 3MF**.
 
 ### Base layers (bottom to top)
 `0–1.2 mm` keyhole slot · `1.2–3.0 mm` keyhole chamber · solid backing · ID modifier just under the pocket floor · walls (lead lines) above the floor.

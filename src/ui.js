@@ -5,7 +5,7 @@ const ROLES0={glass:{glass:{colors:[8,9,10,6],mode:'random'}},
  rose:{center:{colors:[4],mode:'random'},'ring 1':{colors:[2],mode:'random'},'ring 2':{colors:[8],mode:'random'},'ring 3':{colors:[4,5],mode:'random'},'ring 4':{colors:[10],mode:'random'},'ring 5':{colors:[6],mode:'random'},corners:{colors:[9,8],mode:'random'}},
  floral:{petals:{colors:[2],mode:'random'},'petals 2':{colors:[3,10],mode:'random'},centers:{colors:[4],mode:'random'},leaves:{colors:[6,7],mode:'random'},background:{colors:[8,9],mode:'vertical'}},
  geometric:{tiles:{colors:[8,9,6],mode:'random'},accent:{colors:[4,2],mode:'random'}}};
-const FIT=[['lead','Lead line width (mm)',0.8,4,1.6,0.1],['clr','Press-fit clearance per side (mm)',0,0.4,0.15,0.01],['back','Base backing (mm)',3,8,4.6,0.1],['wall','Wall height above backing (mm)',0.6,4,1.4,0.1],['piece','Piece thickness (mm)',1.2,5,2.4,0.1],['inlay','ID inlay depth (mm)',0.2,1.2,0.6,0.1],['minWidth','Smallest piece kept (mm)',1,8,2,0.1]];
+const FIT=[['lead','Lead line width (mm)',0.8,4,1.6,0.1],['clr','Press-fit clearance per side (mm)',0,0.4,0.15,0.01],['back','Base backing (mm)',3,8,4.6,0.1],['wall','Wall height above backing (mm)',0.6,4,1.4,0.1],['piece','Piece thickness (mm)',1.2,5,2.4,0.1],['inlay','ID inlay depth (mm)',0.2,1.2,0.6,0.1],['minWidth','Smallest piece (mm across)',2,10,4,0.1]];
 const IDS=[['minH','Smallest ID text (mm)',1.5,4,2,0.1],['maxH','Largest ID text (mm)',4,14,8,0.5],['keyTop','Keyhole distance from top (mm)',4,40,10,1]];
 let S;
 function defaults(){const params={};for(const g in MM.GEN){params[g]={};for(const p of MM.GEN[g].params)params[g][p[0]]=Array.isArray(p[2])?p[2][0]:p[4]}
@@ -28,12 +28,12 @@ function buildColors(){
   const R=S.roles[S.gen]=S.roles[S.gen]||{};
   $('roles').innerHTML=MM.GEN[S.gen].roles.filter(r=>!(S.gen==='rose'&&/^ring (\d)/.test(r)&&+r.slice(5)>S.params.rose.rings)).map(r=>{R[r]=R[r]||{colors:[2],mode:'random'};return`<div class="role"><h3>${esc(r[0].toUpperCase()+r.slice(1))}</h3><div class="chips">${S.palette.map((c,i)=>`<button class="chip${R[r].colors.includes(i)?' on':''}" data-role="${esc(r)}" data-c="${i}" style="background:${c.hex}" title="${esc(c.name)}" aria-pressed="${R[r].colors.includes(i)}"></button>`).join('')}</div>${R[r].colors.length>1?`<select data-mode="${esc(r)}" aria-label="Color spread">${[['random','Mixed at random'],['vertical','Fade bottom to top'],['horizontal','Fade left to right'],['radial','Fade from center']].map(([v,t])=>`<option value="${v}"${R[r].mode===v?' selected':''}>${t}</option>`).join('')}</select>`:''}</div>`}).join('');
   $('paint').style.background=S.palette[S.paint]?.hex||'#000';}
-function buildFit(){$('fitsec').innerHTML=FIT.map(f=>slider('fit',f)).join('')+'<p class="hint">Clearance is the gap on each side of a piece. Print one plate first to test the fit.</p>';
+function buildFit(){$('fitsec').innerHTML=FIT.map(f=>slider('fit',f)).join('')+'<p class="hint">Clearance is the gap on each side of a piece. Print one plate first to test the fit. Anything under the smallest piece size joins the neighbor it shares the longest edge with.</p>';
   $('idsec').innerHTML=`<label class="f">Numbers<select id="idmode">${[['both','On the base and the pieces'],['base','On the base only'],['piece','On the pieces only'],['none','No numbers']].map(([v,t])=>`<option value="${v}"${idMode()===v?' selected':''}>${t}</option>`).join('')}</select></label>`+IDS.slice(0,2).map(f=>slider('ids',f)).join('')+`<label class="f">Keyholes<select id="ids_keyholes">${[0,1,2].map(n=>`<option value="${n}"${+S.ids.keyholes===n?' selected':''}>${['None','One, centered','Two, side by side'][n]}</option>`).join('')}</select></label>`+slider('ids',IDS[2])+'<p class="hint">Numbers are modifiers in the ID color, set into the base and the pieces. Pieces too small for readable text get no number; the key shows them.</p>';const off=idMode()==='none';['ids_minH','ids_maxH'].forEach(i=>{$(i).disabled=off;$(i).closest('label').style.opacity=off?0.45:1})}
 const idMode=()=>S.ids.idsBase&&S.ids.idsPiece?'both':S.ids.idsBase?'base':S.ids.idsPiece?'piece':'none';
 function buildAll(){buildPattern();buildFrame();buildColors();buildFit()}
 // ---------- compute + draw ----------
-function geomKey(){const c=cfg();return JSON.stringify([c.gen,c.shape,c.W,c.H,c.seed,c.params,c.lead,c.minWidth])}
+function geomKey(){const c=cfg();return JSON.stringify([c.gen,c.shape,c.W,c.H,c.seed,c.params,c.lead,c.minWidth,c.clr,c.piece])}
 function compute(){const k=geomKey();if(k!==layoutKey){L=MM.layout(cfg());layoutKey=k}MM.assignColors(L,cfg());MM.assignIds(L);dirty3d=true}
 const lum=h=>{const n=parseInt(h.slice(1),16);return(0.299*(n>>16)+0.587*(n>>8&255)+0.114*(n&255))/255};
 function drawDesign(cv,ppmm,withIds,legend){const c=cfg();const pad=legend?40:6;const lh=legend?90:0;cv.width=Math.round(c.W*ppmm+pad*2);cv.height=Math.round(c.H*ppmm+pad*2+lh+(legend?50:0));
@@ -51,7 +51,7 @@ function draw(){const cv=$('cv');const box=$('view').getBoundingClientRect();con
 function stats(){const c=cfg();const used=new Set(L.pockets.map(p=>p.color));const bed=MM.PRINTERS[S.printer];let plates=1;
   for(const ci of used){const ps=L.pockets.filter(p=>p.color===ci).map(p=>({paths:MM.offset(p.paths,-c.clr)})).filter(p=>p.paths.length);plates+=MM.pack(ps,bed).length}
   const fits=c.W<=bed.ux1-bed.ux0&&c.H<=bed.uy1-bed.uy0||c.H<=bed.ux1-bed.ux0&&c.W<=bed.uy1-bed.uy0;
-  $('stats').innerHTML=[['Size',`${c.W} × ${c.H} mm`],['Pieces',L.pockets.length],['Colors',used.size],['Print plates',plates],['Total height',`${(c.back+c.wall).toFixed(1)} + ${(c.piece-c.wall).toFixed(1)} mm`]].map(([k,v])=>`<div>${k}<b>${v}</b></div>`).join('');
+  $('stats').innerHTML=[['Size',`${c.W} × ${c.H} mm`],['Pieces',L.pockets.length],['Tiny pieces merged',L.merged],['Colors',used.size],['Print plates',plates],['Total height',`${(c.back+c.wall).toFixed(1)} + ${(c.piece-c.wall).toFixed(1)} mm`]].map(([k,v])=>`<div>${k}<b>${v}</b></div>`).join('');
   $('msg').textContent=fits?'':`The base is larger than the ${S.printer} bed. Lower the size or use "Fit height to printer bed".`}
 function refresh(){compute();if(tab==='2d')draw();else if(tab==='3d'){stats();show3d()}else{stats();showPlates()}}
 let deb;const later=()=>{clearTimeout(deb);deb=setTimeout(()=>{try{refresh()}catch(e){console.error(e);$('msg').textContent='Something went wrong building that layout: '+e.message}},120)};

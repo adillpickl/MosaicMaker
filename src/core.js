@@ -145,14 +145,43 @@ geometric:{name:'Geometric tiles',roles:['tiles','accent'],params:[['tile','Tile
     return c.map(p=>({pts:p,role:R()<P.accent?'accent':'tiles'}))}}
 };
 // ---------- pipeline: regions -> pockets/pieces ----------
+// Smallest printable piece: widest inscribed circle (mm) and top area (mm2). 14 mm3 is the Bambu Studio rescale guard.
+const minPieceArea=cfg=>Math.max(cfg.minArea||0,1.25*cfg.minWidth*cfg.minWidth,14/(cfg.piece||2.4));
+// the pocket(s) a region leaves once the lead lines are taken off, each marked ok if its finished piece is big enough
+function insets(paths,cfg){const clr=cfg.clr||0;return islands(clean(offset(paths,-cfg.lead/2))).map(isl=>{const q=islPaths(isl);const pl=polylabel(q.map(fromP),0.1);
+  return{paths:q,cx:pl.x,cy:pl.y,r:pl.r,ok:(pl.r-clr)*2>=cfg.minWidth&&area(offset(q,-clr))>=minPieceArea(cfg)}})}
+// Join every too-small region to the neighbour it shares the longest edge with, so it takes that neighbour's colour
+// and the base pocket grows to match. Edits `regions` in place; returns how many were joined.
+function mergeSmall(regions,cfg){
+  const D=0.05,box=r=>r.box||(r.box=bbox(r.paths)),near=(a,b)=>{const p=box(a),q=box(b);return p[0]<=q[2]+1&&q[0]<=p[2]+1&&p[1]<=q[3]+1&&q[1]<=p[3]+1};
+  const join=(a,b)=>clean(offset(union(offset(a,0.02),offset(b,0.02)),-0.02));
+  // a lead line can pinch a region into a good part plus scraps: cut the scraps loose so they get joined too
+  const split=r=>{const ins=insets(r.paths,cfg);if(!ins.some(q=>q.ok)){r.small=true;return}
+    for(const q of ins)if(!q.ok){const g=inter(offset(q.paths,cfg.lead/2+0.02),r.paths);const rest=diff(r.paths,g);if(!rest.length)continue;r.paths=rest;r.box=null;regions.push({paths:g,role:r.role,src:r.src,small:true,from:r})}};
+  [...regions].forEach(split);
+  let n=0;const todo=()=>regions.filter(r=>r.small&&!r.stuck).sort((a,b)=>area(a.paths)-area(b.paths))[0];
+  for(let s;s=todo();){const grown=offset(s.paths,D);
+    // same part of the pattern counts triple, so background scraps go to background rather than squaring off a petal
+    const nb=regions.filter(r=>r!==s&&r!==s.from&&near(r,s)).map(r=>({r,edge:area(inter(grown,r.paths))/D})).filter(x=>x.edge>0.2).sort((a,b)=>b.edge*(b.r.role===s.role?3:1)-a.edge*(a.r.role===s.role?3:1));
+    let pick=null,gain=0.5;
+    for(const{r}of nb){const u=join(r.paths,s.paths);if(islands(u).length>1)continue;const ins=insets(u,cfg);
+      // best: the join is one solid piece (two small ones may join up and keep growing)
+      if(ins.length<2||ins.every(q=>q.ok)){pick={r,u,ins};break}
+      // otherwise remember the neighbour that wins back the most printable area
+      const good=l=>l.reduce((t,q)=>t+(q.ok?area(q.paths):0),0),g=good(ins)-good(insets(r.paths,cfg));if(g>gain){gain=g;pick={r,u,ins}}}
+    if(pick){const{r,u,ins}=pick;r.paths=u;r.box=null;r.small=!ins.some(q=>q.ok);regions.splice(regions.indexOf(s),1);n++;for(const q of regions)if(q.stuck&&near(q,r))q.stuck=false}
+    else s.stuck=true}
+  return n;
+}
 function layout(cfg){
   const F=frame(cfg.shape,cfg.W,cfg.H),Fp=[toP(F)];
   const gen=GEN[cfg.gen];const R=rng(cfg.seed);
   const raw=gen.make(cfg.params,cfg.W,cfg.H,Fp,R);
+  const regions=[];raw.forEach((r,ri)=>{for(const isl of islands(inter(r.paths||[toP(r.pts)],Fp)))regions.push({paths:islPaths(isl),role:r.role,src:ri})});
+  const merged=mergeSmall(regions,cfg);
   const pockets=[];
-  raw.forEach((r,ri)=>{const p=r.paths||[toP(r.pts)];let q=inter(p,Fp);q=offset(q,-cfg.lead/2);
-    for(const isl of islands(clean(q))){const paths=islPaths(isl);const a=area(paths);if(a<Math.max(cfg.minArea,14/(cfg.piece||2.4)))continue;const pl=polylabel(paths.map(fromP),0.1);if(pl.r*2<cfg.minWidth)continue;pockets.push({paths,role:r.role,area:a,cx:pl.x,cy:pl.y,r:pl.r,src:ri})}});
-  return{F,Fp,pockets};
+  for(const r of regions)for(const q of insets(r.paths,cfg))if(q.ok)pockets.push({paths:q.paths,role:r.role,area:area(q.paths),cx:q.cx,cy:q.cy,r:q.r,src:r.src});
+  return{F,Fp,pockets,merged};
 }
 // colour assignment
 function assignColors(L,cfg){const R=rng(cfg.seed*7+3);const W=cfg.W,H=cfg.H;
@@ -244,6 +273,6 @@ function build3mf(plates,bed,title,tpl,appVer){ // plates: [{name, objects:[{nam
 const PRINTERS={
  'Bambu H2C':{w:330,d:320,ux0:27,ux1:323,uy0:6,uy1:314},'Bambu H2D':{w:350,d:320,ux0:27,ux1:323,uy0:6,uy1:314},'Bambu H2S':{w:340,d:320,ux0:6,ux1:334,uy0:6,uy1:314},
  'Bambu X1 / P1 / P2S':{w:256,d:256,ux0:6,ux1:250,uy0:6,uy1:250},'Bambu A1':{w:256,d:256,ux0:6,ux1:250,uy0:6,uy1:250},'Bambu A1 mini':{w:180,d:180,ux0:5,ux1:175,uy0:5,uy1:175}};
-return{TOWER,rng,layout,assignColors,assignIds,kit,pack,moveMesh,build3mf,GEN,PRINTERS,frame,fromP,toP,islands,islPaths,bbox,LETTERS,extrude,mesh,offset,union,diff,area};
+return{TOWER,rng,minPieceArea,layout,assignColors,assignIds,kit,pack,moveMesh,build3mf,GEN,PRINTERS,frame,fromP,toP,islands,islPaths,bbox,LETTERS,extrude,mesh,offset,union,diff,area};
 })();
 if(typeof module!=='undefined')module.exports=MM;
